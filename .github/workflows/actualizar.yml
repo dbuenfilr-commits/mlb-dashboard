@@ -1,0 +1,72 @@
+# ============================================================
+#  EL ROBOT: corre solo cada día y actualiza el dashboard
+# ============================================================
+name: Actualizar dashboard MLB
+
+on:
+  # Se ejecuta automáticamente todos los días a las 15:00 UTC
+  # (9:00 AM hora del centro de México). Cambia el número si quieres otra hora.
+  schedule:
+    - cron: "0 15 * * *"
+  # También permite ejecutarlo a mano con un botón desde GitHub
+  workflow_dispatch:
+
+# Permisos para que el robot pueda publicar la página
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  generar:
+    runs-on: ubuntu-latest
+    steps:
+      # 1. Baja tu código del repositorio
+      - name: Bajar el código
+        uses: actions/checkout@v4
+
+      # 2. Instala Python
+      - name: Instalar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      # 2b. Guarda el caché de datos de MLB entre corridas (acelera mucho)
+      - name: Recuperar caché
+        uses: actions/cache@v4
+        with:
+          path: mlb_cache
+          key: mlb-cache-${{ github.run_id }}
+          restore-keys: |
+            mlb-cache-
+
+      # 3. Instala las librerías que usa el modelo
+      - name: Instalar librerías
+        run: pip install pandas numpy requests scikit-learn
+
+      # 4. Corre tu script (sin fecha = usa el día de hoy)
+      - name: Generar el dashboard
+        run: python generar_dashboard.py
+
+      # 5. Prepara la carpeta que se va a publicar
+      - name: Preparar carpeta de publicación
+        run: |
+          mkdir -p public
+          cp mlb_dashboard.html public/index.html
+
+      # 6. Sube la página a GitHub Pages
+      - name: Subir a Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+  publicar:
+    needs: generar
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publicar
+        id: deployment
+        uses: actions/deploy-pages@v4
